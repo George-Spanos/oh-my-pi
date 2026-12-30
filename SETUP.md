@@ -12,14 +12,16 @@ cd oh-my-pi
 git checkout personal-setup
 
 ./install-deps.sh                                    # Debian/Ubuntu: apt + bun + rustup + pinned toolchain
-mkdir -p ~/.omp/agent && cp omp-config.yml ~/.omp/agent/config.yml
-./setup-beads.sh                                     # bd CLI + beads skill + user-level AGENTS.md for omp
 ./build-release.sh                                   # latest release tag -> ~/.local/bin/omp
+git checkout personal-setup                          # restore helper files the tag checkout removed
+mkdir -p ~/.omp/agent && cp omp-config.yml ~/.omp/agent/config.yml
+./setup-beads.sh                                     # bd CLI + beads skill/AGENTS.md + omp-software-factory plugin
 ```
 
-Run `./build-release.sh` last: it checks out a release tag, after which this
-branch's helper files are absent from the working tree until
-`git checkout personal-setup` (see below).
+`build-release.sh` checks out the release tag and removes this branch's helper
+files; `git checkout personal-setup` restores them before the config copy and
+`setup-beads.sh`. The script needs the freshly built `omp` on `PATH` to install
+the plugin.
 
 ## Requirements
 
@@ -35,9 +37,12 @@ branch's helper files are absent from the working tree until
 - `bd` (Beads CLI) on `PATH` and its omp integration (`setup-beads.sh`). It
   installs the release binary to `~/.local/bin` when missing, copies the Beads
   agent skill to `~/.agents/skills/beads/`, adds the user-level Beads section
-  to `~/.omp/agent/AGENTS.md`, and turns `bd metrics` off. The skill and AGENTS
-  section are snapshots of the templates embedded in bd v1.5.0;
-  `./setup-beads.sh --check` verifies all of it.
+  to `~/.omp/agent/AGENTS.md`, turns `bd metrics` off, installs the
+  `omp-software-factory@omp-software-factory` plugin (`mort-sh/omp-software-factory`),
+  and seeds `~/.omp/agent/software-factory.json` with `tracker: bd` and
+  `level: nudge` when that file is missing. The skill, AGENTS section and
+  plugin config snapshot the bd v1.5.0 templates and omp-software-factory
+  0.8.1 defaults; `./setup-beads.sh --check` verifies all of it.
 
 `build-release.sh --help` lists the flags; pass a tag to pin a version, e.g.
 `./build-release.sh v18.4.8`.
@@ -52,13 +57,24 @@ applies only in repositories that have a `.beads/` directory; the global skill
 also points the agent at `bd prime` first. Day to day: `bd ready`,
 `bd create`, `bd update <id> --claim`, `bd close <id>`.
 
+The `omp-software-factory` plugin layers the omp workflow on top: its protocol
+and live ready queue are injected into omp sessions in beads repositories, the
+status line/widget show claims and ready beads, and it drives `bd` because
+`~/.omp/agent/software-factory.json` sets `tracker: bd`. It is seeded at
+`level: nudge` (reminds on unclaimed edits, does not block); `alt+shift+s` or
+`/factory config level <off|nudge|strict> [--global]` changes it, and `strict`
+blocks file edits until the session holds a claimed bead. `/factory status`
+shows tracker health. Auto-sync commits `.beads/` changes but never pushes.
+
 ## After a build: the helper files "disappear"
 
 `build-release.sh` checks out the release tag (detached HEAD), and tag trees
 are upstream history — they never contain this branch's commits, so
 `build-release.sh`, `install-deps.sh`, `omp-config.yml`, `setup-beads.sh`,
 `beads/` and `SETUP.md` vanish from the working directory after a build.
-Nothing is lost; get back with:
+Installed pieces under `$HOME` (`bd`, the skill, `~/.omp/agent/AGENTS.md`, the
+plugin and `software-factory.json`) are unaffected. Nothing is lost; get back
+with:
 
 ```bash
 git checkout personal-setup

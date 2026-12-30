@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Install the beads (bd) CLI and wire it into omp.
+# Install the beads (bd) CLI, wire it into omp, and install the
+# omp-software-factory plugin.
 #
-#   ./setup-beads.sh           # install bd if missing, skill + ~/.omp/agent/AGENTS.md
+#   ./setup-beads.sh           # install bd/omp integration + plugin, seed plugin config
 #   ./setup-beads.sh --check   # verify without changing anything
 #
-# The skill and AGENTS.md section are snapshots of the templates embedded in
-# bd v1.5.0 (internal/templates/skills/beads and
-# internal/templates/agents/testdata/managed-section-minimal-user.md).
+# The skill, AGENTS.md section and plugin config are snapshots of the templates
+# embedded in bd v1.5.0 (internal/templates/skills/beads and
+# internal/templates/agents/testdata/managed-section-minimal-user.md) and the
+# omp-software-factory 0.8.1 defaults.
 set -euo pipefail
 
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
@@ -15,7 +17,7 @@ for arg in "$@"; do
 	case "$arg" in
 		--check) CHECK=1 ;;
 		-h | --help)
-			sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+			sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
 			exit 0
 			;;
 		*) echo "setup-beads: unknown flag: $arg" >&2; exit 2 ;;
@@ -25,12 +27,24 @@ done
 SKILL_SRC="$REPO_ROOT/beads/SKILL.md"
 SKILL_META_SRC="$REPO_ROOT/beads/agents/openai.yaml"
 AGENTS_SECTION="$REPO_ROOT/beads/AGENTS.md"
+SF_CONFIG_SRC="$REPO_ROOT/beads/software-factory.json"
 SKILL_DST="$HOME/.agents/skills/beads"
 AGENTS_FILE="$HOME/.omp/agent/AGENTS.md"
+SF_CONFIG="$HOME/.omp/agent/software-factory.json"
+PLUGIN_ID="omp-software-factory@omp-software-factory"
 
 # bd's installer uses ~/.local/bin when /usr/local/bin is not writable; a fresh
-# login shell has it on PATH, a non-interactive one may not.
+# login shell has it on PATH, a non-interactive one may not. omp lives there too.
 export PATH="$HOME/.local/bin:$PATH"
+
+if ! command -v omp >/dev/null 2>&1; then
+	echo "setup-beads: omp not on PATH (run ./build-release.sh, then git checkout personal-setup)" >&2
+	exit 1
+fi
+
+plugin_installed() {
+	omp plugin list --json 2>/dev/null | grep -Fq "\"id\": \"$PLUGIN_ID\""
+}
 
 if [ "$CHECK" -eq 0 ]; then
 	if ! command -v bd >/dev/null 2>&1; then
@@ -69,6 +83,18 @@ if [ "$CHECK" -eq 0 ]; then
 		fi
 		cat "$AGENTS_SECTION" >>"$AGENTS_FILE"
 	fi
+
+	echo "==> installing $PLUGIN_ID"
+	if ! plugin_installed; then
+		if ! omp plugin marketplace list 2>/dev/null | grep -Fq "mort-sh/omp-software-factory"; then
+			omp plugin marketplace add mort-sh/omp-software-factory
+		fi
+		omp plugin install "$PLUGIN_ID"
+	fi
+	if [ ! -e "$SF_CONFIG" ]; then
+		echo "==> seeding $SF_CONFIG (tracker bd, level nudge)"
+		install -m 0644 "$SF_CONFIG_SRC" "$SF_CONFIG"
+	fi
 fi
 
 fail=0
@@ -98,6 +124,20 @@ if [ -f "$AGENTS_FILE" ]; then
 	rm -f "$actual"
 else
 	echo "✗ $AGENTS_FILE missing (run ./setup-beads.sh)" >&2
+	fail=1
+fi
+
+if plugin_installed; then
+	echo "✓ plugin: $PLUGIN_ID"
+else
+	echo "✗ plugin not installed: $PLUGIN_ID (run ./setup-beads.sh)" >&2
+	fail=1
+fi
+
+if [ -f "$SF_CONFIG" ] && grep -Eq '"tracker"[[:space:]]*:[[:space:]]*"bd"' "$SF_CONFIG"; then
+	echo "✓ factory config: $SF_CONFIG (tracker bd)"
+else
+	echo "✗ $SF_CONFIG missing or tracker is not bd (run ./setup-beads.sh)" >&2
 	fail=1
 fi
 
