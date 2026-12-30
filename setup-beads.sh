@@ -5,10 +5,10 @@
 #   ./setup-beads.sh           # install bd/omp integration + plugin, seed plugin config
 #   ./setup-beads.sh --check   # verify without changing anything
 #
-# The skill, AGENTS.md section and plugin config are snapshots of the templates
-# embedded in bd v1.5.0 (internal/templates/skills/beads and
-# internal/templates/agents/testdata/managed-section-minimal-user.md) and the
-# omp-software-factory 0.8.1 defaults.
+# The skill and AGENTS.md section are snapshots of the templates embedded in
+# bd v1.5.0 (internal/templates/skills/beads and
+# internal/templates/agents/testdata/managed-section-minimal-user.md); the
+# plugin config seeds omp-software-factory 0.8.1 with tracker bd, level strict.
 set -euo pipefail
 
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
@@ -92,7 +92,7 @@ if [ "$CHECK" -eq 0 ]; then
 		omp plugin install "$PLUGIN_ID"
 	fi
 	if [ ! -e "$SF_CONFIG" ]; then
-		echo "==> seeding $SF_CONFIG (tracker bd, level nudge)"
+		echo "==> seeding $SF_CONFIG (tracker bd, level strict)"
 		install -m 0644 "$SF_CONFIG_SRC" "$SF_CONFIG"
 	fi
 fi
