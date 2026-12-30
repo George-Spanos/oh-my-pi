@@ -9,6 +9,7 @@
 # bd v1.5.0 (internal/templates/skills/beads and
 # internal/templates/agents/testdata/managed-section-minimal-user.md); the
 # plugin config seeds omp-software-factory 0.8.1 with tracker bd, level strict.
+# The plugin comes from George-Spanos/omp-software-factory (workspace discovery fix).
 set -euo pipefail
 
 REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
@@ -17,7 +18,7 @@ for arg in "$@"; do
 	case "$arg" in
 		--check) CHECK=1 ;;
 		-h | --help)
-			sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+			sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
 			exit 0
 			;;
 		*) echo "setup-beads: unknown flag: $arg" >&2; exit 2 ;;
@@ -31,6 +32,8 @@ SF_CONFIG_SRC="$REPO_ROOT/beads/software-factory.json"
 SKILL_DST="$HOME/.agents/skills/beads"
 AGENTS_FILE="$HOME/.omp/agent/AGENTS.md"
 SF_CONFIG="$HOME/.omp/agent/software-factory.json"
+MARKETPLACE_NAME="omp-software-factory"
+MARKETPLACE_REPO="George-Spanos/omp-software-factory"
 PLUGIN_ID="omp-software-factory@omp-software-factory"
 
 # bd's installer uses ~/.local/bin when /usr/local/bin is not writable; a fresh
@@ -44,6 +47,17 @@ fi
 
 plugin_installed() {
 	omp plugin list --json 2>/dev/null | grep -Fq "\"id\": \"$PLUGIN_ID\""
+}
+
+plugin_dir() {
+	omp plugin list --json 2>/dev/null |
+		sed -n 's/^[[:space:]]*"installPath": "\([^"]*\)".*/\1/p' | head -n 1
+}
+
+plugin_has_fix() {
+	local dir
+	dir=$(plugin_dir)
+	[ -n "$dir" ] && grep -Fq "isBeadsWorkspace" "$dir/src/bd.ts" 2>/dev/null
 }
 
 if [ "$CHECK" -eq 0 ]; then
@@ -84,12 +98,17 @@ if [ "$CHECK" -eq 0 ]; then
 		cat "$AGENTS_SECTION" >>"$AGENTS_FILE"
 	fi
 
-	echo "==> installing $PLUGIN_ID"
-	if ! plugin_installed; then
-		if ! omp plugin marketplace list 2>/dev/null | grep -Fq "mort-sh/omp-software-factory"; then
-			omp plugin marketplace add mort-sh/omp-software-factory
+	echo "==> installing $PLUGIN_ID from $MARKETPLACE_REPO"
+	if ! omp plugin marketplace list 2>/dev/null | grep -Fq "$MARKETPLACE_REPO"; then
+		if omp plugin marketplace list 2>/dev/null | grep -Fq "$MARKETPLACE_NAME"; then
+			omp plugin marketplace remove "$MARKETPLACE_NAME"
 		fi
+		omp plugin marketplace add "$MARKETPLACE_REPO"
+	fi
+	if ! plugin_installed; then
 		omp plugin install "$PLUGIN_ID"
+	elif ! plugin_has_fix; then
+		omp plugin upgrade "$PLUGIN_ID"
 	fi
 	if [ ! -e "$SF_CONFIG" ]; then
 		echo "==> seeding $SF_CONFIG (tracker bd, level strict)"
@@ -127,8 +146,11 @@ else
 	fail=1
 fi
 
-if plugin_installed; then
-	echo "✓ plugin: $PLUGIN_ID"
+if plugin_installed && plugin_has_fix; then
+	echo "✓ plugin: $PLUGIN_ID (workspace discovery fix)"
+elif plugin_installed; then
+	echo "✗ plugin stale: $PLUGIN_ID missing workspace discovery fix (run ./setup-beads.sh)" >&2
+	fail=1
 else
 	echo "✗ plugin not installed: $PLUGIN_ID (run ./setup-beads.sh)" >&2
 	fail=1
