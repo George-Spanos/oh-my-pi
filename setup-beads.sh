@@ -3,7 +3,7 @@
 # omp-software-factory plugin.
 #
 #   ./setup-beads.sh           # install bd/omp integration + plugin, seed plugin config
-#   ./setup-beads.sh --check   # verify without changing anything
+#   ./setup-beads.sh --check   # verify install + bd smoke test in a temp workspace
 #
 # The skill and AGENTS.md section are snapshots of the templates embedded in
 # bd v1.5.0 (internal/templates/skills/beads and
@@ -17,7 +17,7 @@ for arg in "$@"; do
 	case "$arg" in
 		--check) CHECK=1 ;;
 		-h | --help)
-			sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+			sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
 			exit 0
 			;;
 		*) echo "setup-beads: unknown flag: $arg" >&2; exit 2 ;;
@@ -138,6 +138,26 @@ if [ -f "$SF_CONFIG" ] && grep -Eq '"tracker"[[:space:]]*:[[:space:]]*"bd"' "$SF
 	echo "✓ factory config: $SF_CONFIG (tracker bd)"
 else
 	echo "✗ $SF_CONFIG missing or tracker is not bd (run ./setup-beads.sh)" >&2
+	fail=1
+fi
+
+smoke_dir=$(mktemp -d)
+trap 'rm -rf "$smoke_dir"' EXIT
+if command -v git >/dev/null 2>&1 && command -v bd >/dev/null 2>&1 && (
+	cd "$smoke_dir"
+	git init -q
+	git config user.email "setup-beads@example.invalid"
+	git config user.name "setup-beads"
+	bd init --non-interactive >/dev/null 2>&1
+	id=$(bd create "smoke test bead" --type task --priority 2 --json 2>/dev/null |
+		sed -n 's/^[[:space:]]*"id": "\([^"]*\)".*/\1/p' | head -n 1)
+	[ -n "$id" ]
+	bd ready --json 2>/dev/null | grep -Fq "\"$id\""
+	bd close "$id" --reason "smoke test" >/dev/null 2>&1
+); then
+	echo "✓ smoke: bd init/create/ready/close"
+else
+	echo "✗ beads smoke test failed" >&2
 	fail=1
 fi
 

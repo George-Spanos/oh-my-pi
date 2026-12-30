@@ -11,17 +11,18 @@ git clone git@github.com:George-Spanos/oh-my-pi.git
 cd oh-my-pi
 git checkout personal-setup
 
-./install-deps.sh                                    # Debian/Ubuntu: apt + bun + rustup + pinned toolchain
-./build-release.sh                                   # latest release tag -> ~/.local/bin/omp
-git checkout personal-setup                          # restore helper files the tag checkout removed
-mkdir -p ~/.omp/agent && cp omp-config.yml ~/.omp/agent/config.yml
-./setup-beads.sh                                     # bd CLI + beads skill/AGENTS.md + omp-software-factory plugin
+./personal-setup.sh
 ```
 
-`build-release.sh` checks out the release tag and removes this branch's helper
-files; `git checkout personal-setup` restores them before the config copy and
-`setup-beads.sh`. The script needs the freshly built `omp` on `PATH` to install
-the plugin.
+`personal-setup.sh` is the single entry point. It runs `install-deps.sh`,
+builds and links the latest upstream release tag via `build-release.sh`,
+checks `personal-setup` back out (the tag build removes this branch's helper
+files), seeds `~/.omp/agent/config.yml` from `omp-config.yml` when missing,
+then runs `setup-beads.sh` and `setup-beads.sh --check` (installs `bd`, the
+skill, `~/.omp/agent/AGENTS.md` section, the plugin and factory config, then
+runs a `bd` smoke test in a temp workspace). Pass a tag to pin it
+(`./personal-setup.sh v18.4.8`), `--skip-deps` once deps are installed, or
+`--skip-build` for beads/config only.
 
 ## Requirements
 
@@ -42,7 +43,8 @@ the plugin.
   and seeds `~/.omp/agent/software-factory.json` with `tracker: bd` and
   `level: strict` when that file is missing. The skill, AGENTS section and
   plugin config snapshot the bd v1.5.0 templates and omp-software-factory
-  0.8.1 settings; `./setup-beads.sh --check` verifies all of it.
+  0.8.1 settings; `./setup-beads.sh --check` verifies all of it and runs
+  `bd init/create/ready/close` in a temp workspace.
 
 `build-release.sh --help` lists the flags; pass a tag to pin a version, e.g.
 `./build-release.sh v18.4.8`.
@@ -71,11 +73,11 @@ pushes.
 
 `build-release.sh` checks out the release tag (detached HEAD), and tag trees
 are upstream history — they never contain this branch's commits, so
-`build-release.sh`, `install-deps.sh`, `omp-config.yml`, `setup-beads.sh`,
-`beads/` and `SETUP.md` vanish from the working directory after a build.
-Installed pieces under `$HOME` (`bd`, the skill, `~/.omp/agent/AGENTS.md`, the
-plugin and `software-factory.json`) are unaffected. Nothing is lost; get back
-with:
+`build-release.sh`, `install-deps.sh`, `omp-config.yml`, `personal-setup.sh`,
+`setup-beads.sh`, `beads/` and `SETUP.md` vanish from the working directory
+after a build (`personal-setup.sh` restores the branch itself). Installed
+pieces under `$HOME` (`bd`, the skill, `~/.omp/agent/AGENTS.md`, the plugin and
+`software-factory.json`) are unaffected. Nothing is lost; get back with:
 
 ```bash
 git checkout personal-setup
